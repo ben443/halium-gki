@@ -113,3 +113,21 @@ devel-flashable-android14-6.1:
     - ln -sf deviceinfo-android14-6.1 deviceinfo
   rules:
    - if: $CI_PIPELINE_SOURCE == "push"
+
+build-gts8wifi-android12-5.10:
+  tags: [ubports]
+  extends: build
+  variables:
+    ADAPTATION_TOOLS_USE_BUILD_WRAPPER: "1"
+  before_script:
+    - ln -sf deviceinfo-gts8wifi-android12-5.10 deviceinfo
+  rules:
+   - if: $CI_PIPELINE_SOURCE == "push"
+
+devel-flashable-gts8wifi-android12-5.10:
+  extends: [devel-flashable]
+  needs: [build-gts8wifi-android12-5.10]
+  before_script:
+    - ln -sf deviceinfo-gts8wifi-android12-5.10 deviceinfo
+  rules:
+   - if: $CI_PIPELINE_SOURCE == "push"

@@ -1,0 +1,59 @@
+name: Build gts8wifi (5.10.209 binary 9)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'deviceinfo-gts8wifi-*'
+      - 'kernel-patches/**'
+      - 'kernel-configs/**'
+      - 'build.sh'
+      - 'make-bootimages.sh'
+      - 'make-rootfs.sh'
+      - 'ramdisk-overlay/**'
+      - 'overlay/**'
+      - '.github/workflows/build-gts8wifi.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            android-sdk-libsparse-utils bc bison build-essential ca-certificates cpio curl \
+            e2fsprogs fakeroot flex jq kmod libbpf-dev libelf-dev libssl-dev libtinfo5 lz4 \
+            pahole python3 unzip wget xz-utils zstd git
+
+      - name: Build gts8wifi Halium boot image, device tarball, and rootfs
+        run: ./build.sh -d gts8wifi-android12-5.10 --rootfs
+
+      - name: Verify build artifacts
+        run: |
+          ls -lh out/
+          for f in \
+            out/boot.img \
+            out/boot.tar \
+            out/rootfs.img \
+            out/system.img \
+            out/device_gts8wifi.tar.xz \
+            out/Module.symvers; do
+            test -s "$f"
+          done
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: halium-gts8wifi-5.10.209
+          path: out/
+          if-no-files-found: error

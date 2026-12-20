@@ -1,0 +1,27 @@
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index 1aae356be..d98b2907c 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -241,5 +241,4 @@ source "drivers/most/Kconfig"
+ source "drivers/knox/Kconfig"
+ 
+ source "drivers/spu_verify/Kconfig"
+-source "drivers/kernelsu/Kconfig"
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+index e028c5ef7..c3645e237 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -196,4 +196,3 @@ obj-$(CONFIG_SPU_VERIFY)        += spu_verify/
+ obj-$(CONFIG_UH)		+= uh/
+ obj-y				+= knox/
+ 
+-obj-$(CONFIG_KSU) += kernelsu/
+diff --git a/drivers/kernelsu b/drivers/kernelsu
+deleted file mode 120000
+index 9e51d0d62..000000000
+--- a/drivers/kernelsu
++++ /dev/null
+@@ -1 +0,0 @@
+-../KernelSU/kernel
+\ No newline at end of file
