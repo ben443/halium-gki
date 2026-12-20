@@ -14,10 +14,10 @@ deviceinfo_ramdisk_compression="lz4"
 deviceinfo_flash_pagesize="4096"
 deviceinfo_bootimg_qcdt="false"
 deviceinfo_bootimg_header_version="4"
-# Match SM-X700 binary 9 boot partition (96 MiB) and security patch level
+# Match SM-X700 X700XXU9CXK9 (binary 9, Android 14, 2024-11) boot header and 96 MiB partition
 deviceinfo_bootimg_partition_size="100663296"
-deviceinfo_bootimg_os_version="12"
-deviceinfo_bootimg_os_patch_level="2025-02"
+deviceinfo_bootimg_os_version="14"
+deviceinfo_bootimg_os_patch_level="2024-11"
 deviceinfo_rootfs_image_sector_size="4096"
 deviceinfo_halium_version="12"
 deviceinfo_ubuntu_touch_release="24.04-1.x"
