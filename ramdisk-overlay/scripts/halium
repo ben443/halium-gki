@@ -626,8 +626,9 @@ mountroot() {
 	fi
 
 	# If either (android) /data/.writable_image or (on rootfs)
-	# /.writable_image exist, mount the rootfs as rw
-	if [ -e /tmpmnt/.writable_image ] || [ -e /halium-system/.writable_image ]; then
+	# /.writable_image exist, or the rootfs has no Ubuntu Touch writable-paths
+	# definition (e.g. Droidian), keep the rootfs mounted rw
+	if [ -e /tmpmnt/.writable_image ] || [ -e /halium-system/.writable_image ] || [ ! -e /halium-system/etc/system-image/writable-paths ]; then
 		tell_kmsg "mounting $_syspart $imagefile (image developer mode)"
 		mountroot_status="$?"
 	else
@@ -642,15 +643,17 @@ mountroot() {
 	MOUNT_LOCATION="/android-$ANDROID_IMAGE_MODE"
 	[ $ANDROID_IMAGE_MODE = "system" ] && ANDROID_IMAGE="system.img" || ANDROID_IMAGE="android-rootfs.img"
 	[ -e /tmpmnt/.writable_device_image -o -e /halium-system/.writable_device_image ] && MOUNT="rw"
-	tell_kmsg "mounting android system image (/tmpmnt/$ANDROID_IMAGE) $MOUNT, in $MOUNT_LOCATION ($ANDROID_IMAGE_MODE mode)"
-	if [ $file_layout = "halium" ]; then
+	if [ "$file_layout" = "halium" ] && [ -f "/tmpmnt/$ANDROID_IMAGE" ]; then
 		# rootfs.img and Android system.img are separate
-		tell_kmsg "mounting android system image from userdata partition"
+		tell_kmsg "mounting android system image (/tmpmnt/$ANDROID_IMAGE) $MOUNT, in $MOUNT_LOCATION ($ANDROID_IMAGE_MODE mode)"
 		mount -o loop,$MOUNT "/tmpmnt/$ANDROID_IMAGE" $MOUNT_LOCATION
-	else
-		# Android system.img is inside rootfs
-		tell_kmsg "mounting android system image from system rootfs"
+	elif [ -f "/halium-system/var/lib/lxc/android/$ANDROID_IMAGE" ]; then
+		# Android system.img is inside rootfs (e.g. Ubuntu Touch rootfs.img or Droidian)
+		tell_kmsg "mounting android system image (/halium-system/var/lib/lxc/android/$ANDROID_IMAGE) $MOUNT, in $MOUNT_LOCATION ($ANDROID_IMAGE_MODE mode)"
 		mount -o loop,$MOUNT "/halium-system/var/lib/lxc/android/$ANDROID_IMAGE" $MOUNT_LOCATION
+	elif [ -f "/tmpmnt/$ANDROID_IMAGE" ]; then
+		tell_kmsg "mounting android system image (/tmpmnt/$ANDROID_IMAGE) $MOUNT, in $MOUNT_LOCATION ($ANDROID_IMAGE_MODE mode)"
+		mount -o loop,$MOUNT "/tmpmnt/$ANDROID_IMAGE" $MOUNT_LOCATION
 	fi
 
 	[ $? -eq 0 ] || tell_kmsg "WARNING: Failed to mount Android system.img."
@@ -706,6 +709,11 @@ mountroot() {
 	elif [ -e $imagefile ] || [ -n "$_syspart" ]; then
 		# Regular image boot
 		tell_kmsg "Normal boot"
+
+		if [ -d /first_stage_ramdisk ]; then
+			tell_kmsg "preserving /first_stage_ramdisk in /run/first_stage_ramdisk"
+			cp -a /first_stage_ramdisk /run/first_stage_ramdisk
+		fi
 
 		mount --move /halium-system ${rootmnt}
 		mkdir -p ${rootmnt}/android
