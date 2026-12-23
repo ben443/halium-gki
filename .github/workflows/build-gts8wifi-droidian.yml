@@ -1,0 +1,54 @@
+name: Build gts8wifi Droidian (5.10.209 binary 9)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'deviceinfo-gts8wifi-droidian'
+      - 'kernel-patches/gts8wifi-5.10.209/**'
+      - 'kernel-configs/halium-gts8wifi-droidian.config'
+      - 'ramdisk-patches/droidian/**'
+      - 'build.sh'
+      - 'make-droidian-bootimage.sh'
+      - '.github/workflows/build-gts8wifi-droidian.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            android-sdk-libsparse-utils bc bison build-essential ca-certificates cpio curl \
+            e2fsprogs fakeroot flex jq kmod libbpf-dev libelf-dev libssl-dev libtinfo5 lz4 \
+            pahole python3 unzip wget xz-utils zstd git
+
+      - name: Build gts8wifi Droidian boot image
+        run: ./build.sh -d gts8wifi-droidian
+
+      - name: Verify build artifacts
+        run: |
+          ls -lh out/
+          test "$(stat -c '%s' out/boot.img)" -eq 100663296
+          tar -tf out/boot.tar | grep -qx 'boot.img'
+          test -s out/Module.symvers
+          if [ -f out/modules-gts8wifi-droidian.tar.xz ]; then
+            ls -lh out/modules-gts8wifi-droidian.tar.xz
+          fi
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidian-gts8wifi-5.10.209
+          path: out/
+          if-no-files-found: error

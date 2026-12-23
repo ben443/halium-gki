@@ -5,9 +5,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'deviceinfo-gts8wifi-*'
+      - 'deviceinfo-gts8wifi-android12-5.10'
       - 'kernel-patches/**'
-      - 'kernel-configs/**'
+      - 'kernel-configs/halium-gts8wifi.config'
       - 'build.sh'
       - 'make-bootimages.sh'
       - 'make-rootfs.sh'

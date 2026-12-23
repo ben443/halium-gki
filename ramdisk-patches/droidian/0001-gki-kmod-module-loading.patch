@@ -1,0 +1,104 @@
+diff --git a/scripts/halium b/scripts/halium
+index cb738a1..c1b04c4 100644
+--- a/scripts/halium
++++ b/scripts/halium
+@@ -518,11 +518,32 @@ mount_kernel_modules() {
+ }
+ 
+ load_kernel_modules() {
+-	mkdir -p /lib/modules
+-	cd /lib/modules
+-	ln -sf /lib/modules "/lib/modules/$(uname -r)"
++	[ ! -d /lib/modules ] && return
++
++	kver=$(uname -r)
++	if [ ! -e "/lib/modules/${kver}" ]; then
++		# modprobe expects modules to be in a kernel release subfolder
++		mv /lib/modules "/lib/${kver}"
++		mkdir /lib/modules
++		mv "/lib/${kver}" "/lib/modules/${kver}"
++	fi
++
++	# Convert modules.blocklist to modprobe.d blacklist
++	if [ -f "/lib/modules/${kver}/modules.blocklist" ]; then
++		mkdir -p /etc/modprobe.d
++		sed -e 's/blocklist/blacklist/g' "/lib/modules/${kver}/modules.blocklist" >> /etc/modprobe.d/blacklist.conf
++	fi
++
++	# Prefer kmod to built-in busybox utils and generate modules.dep.bin
++	if [ -x /bin/kmod ]; then
++		ln -sf /bin/kmod /sbin/depmod
++		ln -sf /bin/kmod /sbin/insmod
++		ln -sf /bin/kmod /sbin/modprobe
++		/sbin/depmod -a
++	fi
+ 
+-	files="/override/modules.load /lib/modules/modules.load /override/modules.load.recovery /lib/modules/modules.load.recovery"
++	module_list=""
++	files="/override/modules.load /lib/modules/${kver}/modules.load /override/modules.load.recovery /lib/modules/${kver}/modules.load.recovery"
+ 	for file in $files; do
+ 		if [ -f "$file" ]; then
+ 			module_list="$file"
+@@ -531,18 +552,18 @@ load_kernel_modules() {
+ 	done
+ 
+ 	if [ -n "$module_list" ]; then
+-	        tell_kmsg "Loading kernel modules from $module_list"
++		tell_kmsg "Loading kernel modules from $module_list"
++		export MODPROBE_OPTIONS="-vb"
+ 
+-		cat $module_list | while read line; do
++		cat "$module_list" | while read line; do
+ 			set -- $line
+ 			# Skip commented entries
+ 			[ "$1" = "#" ] && continue
+-			tell_kmsg "Loading module $1"
+-			modprobe -a "$1"
++			modname=$(basename "$1" .ko)
++			tell_kmsg "Loading module $modname"
++			/sbin/modprobe "$modname" > /dev/kmsg 2>&1 || true
+ 		done
+ 	fi
+-
+-	cd -
+ }
+ 
+ 
+@@ -738,6 +759,11 @@ mountroot() {
+ 			skip_initramfs|androidboot.force_normal_boot=1)
+ 				HALIUM_RECOVERY="no"
+ 				;;
++			bootconfig) # Android 12+ (GKI) recovery-as-boot
++				if grep -q 'androidboot.force_normal_boot = "1"' /proc/bootconfig; then
++					HALIUM_RECOVERY="no"
++				fi
++				;;
+ 			esac
+ 		done
+ 	else
+@@ -877,7 +903,7 @@ mountroot() {
+ 
+ 	# If either (android) /data/.writable_image or (on rootfs)
+ 	# /.writable_image exist, mount the rootfs as rw
+-	if [ -e /tmpmnt/.writable_image ] || [ -e /halium-system/.writable_image ]; then
++	if [ -e /tmpmnt/.writable_image ] || [ -e /halium-system/.writable_image ] || [ ! -e /halium-system/etc/system-image/writable-paths ]; then
+ 		tell_kmsg "mounting $_syspart $imagefile (image developer mode)"
+ 		mountroot_status="$?"
+ 	else
+@@ -954,10 +980,15 @@ mountroot() {
+ 		ln -s ../init ${rootmnt}/sbin/init
+ 		ln -s ../init ${rootmnt}/sbin/recovery
+ 		tell_kmsg "booting android..."
+-	elif [ -e $imagefile ] || [ -n "$_syspart" ]; then
++	elif [ -e "$imagefile" ] || [ -n "$_syspart" ]; then
+ 		# Regular image boot
+ 		tell_kmsg "Normal boot"
+ 
++		if [ -d /first_stage_ramdisk ]; then
++			tell_kmsg "preserving /first_stage_ramdisk in /run/first_stage_ramdisk"
++			cp -a /first_stage_ramdisk /run/first_stage_ramdisk
++		fi
++
+ 		mount --move /halium-system ${rootmnt}
+ 		mkdir -p ${rootmnt}/android
+ 

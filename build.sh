@@ -97,9 +97,18 @@ if [ "$ONLY_CLONE" = "true" ]; then
     exit 0
 fi
 
-./build/build.sh "${PASS_ARGS[@]}"
-./make-bootimages.sh "${PASS_ARGS[@]}"
+if [ "${deviceinfo_droidian_boot:-}" = "true" ]; then
+    if [ "$BUILD_ROOTFS" = "true" ]; then
+        echo "$0: Error: --rootfs is only supported for Ubuntu Touch targets; Droidian uses its own api32 rootfs zip." 1>&2
+        exit 1
+    fi
+    ./build/build.sh "${PASS_ARGS[@]}" -k
+    ./make-droidian-bootimage.sh "${PASS_ARGS[@]}"
+else
+    ./build/build.sh "${PASS_ARGS[@]}"
+    ./make-bootimages.sh "${PASS_ARGS[@]}"
 
-if [ "$BUILD_ROOTFS" = "true" ]; then
-    ./make-rootfs.sh -b "$BUILD_DIR" -o "$OUT_DIR"
+    if [ "$BUILD_ROOTFS" = "true" ]; then
+        ./make-rootfs.sh -b "$BUILD_DIR" -o "$OUT_DIR"
+    fi
 fi

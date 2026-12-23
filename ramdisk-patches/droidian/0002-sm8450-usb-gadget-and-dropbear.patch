@@ -1,0 +1,105 @@
+diff --git a/scripts/panic/telnet b/scripts/panic/telnet
+index aa96a1f..39e8fab 100755
+--- a/scripts/panic/telnet
++++ b/scripts/panic/telnet
+@@ -36,8 +36,18 @@ usb_setup_configfs() {
+     write $GADGET_DIR/g1/strings/0x409/product      "Failed to boot"
+ 
+     if echo $USB_FUNCTIONS | grep -q "rndis"; then
+-        mkdir $GADGET_DIR/g1/functions/rndis.usb0
+-        mkdir $GADGET_DIR/g1/functions/rndis_bam.rndis
++        NETWORK_FUNCTION=""
++        for function in ncm.usb0 rndis.usb0 rndis_bam.rndis; do
++            if mkdir $GADGET_DIR/g1/functions/$function; then
++                NETWORK_FUNCTION=$function
++                break
++            fi
++        done
++
++        if [ -z "$NETWORK_FUNCTION" ]; then
++            echo "Error: No USB network gadget function available" >&2
++            exit 1
++        fi
+     fi
+     echo $USB_FUNCTIONS | grep -q "mass_storage" && mkdir $GADGET_DIR/g1/functions/storage.0
+ 
+@@ -46,8 +56,7 @@ usb_setup_configfs() {
+     write $GADGET_DIR/g1/configs/c.1/strings/0x409/configuration "$USB_FUNCTIONS"
+ 
+     if echo $USB_FUNCTIONS | grep -q "rndis"; then
+-        ln -s $GADGET_DIR/g1/functions/rndis.usb0 $GADGET_DIR/g1/configs/c.1
+-        ln -s $GADGET_DIR/g1/functions/rndis_bam.rndis $GADGET_DIR/g1/configs/c.1
++        ln -s $GADGET_DIR/g1/functions/$NETWORK_FUNCTION $GADGET_DIR/g1/configs/c.1
+     fi
+     echo $USB_FUNCTIONS | grep -q "mass_storage" && ln -s $GADGET_DIR/g1/functions/storage.0 $GADGET_DIR/g1/configs/c.1
+ 
+@@ -71,15 +80,43 @@ usb_setup_android_usb() {
+     write $ANDROID_USB/enable          1
+ }
+ 
++load_recovery_kernel_modules() {
++    kver=$(uname -r)
++    [ ! -f "/lib/modules/${kver}/modules.load.recovery" ] && return 0
++
++    echo "initrd: Loading kernel modules for recovery" > /dev/kmsg || true
++
++    cat "/lib/modules/${kver}/modules.load.recovery" | while read line; do
++        set -- $line
++        # Skip commented entries
++        [ "$1" = "#" ] && continue
++        modname=$(basename "$1" .ko)
++        echo "initrd: Loading $modname" > /dev/kmsg || true
++        /sbin/modprobe "$modname" > /dev/kmsg 2>&1 || true
++    done
++}
++
+ # This determines which USB setup method is going to be used
+ usb_setup() {
+     mkdir /config || true
+     mount -t configfs none /config || true
+ 
++    load_recovery_kernel_modules
++
++    # Put USB controller into peripheral mode on Qualcomm SoC devices (e.g. SM8450)
++    if [ -d /sys/bus/platform/drivers/msm-dwc3 ]; then
++        for device in /sys/bus/platform/drivers/msm-dwc3/*/; do
++            if [ -f "$device/mode" ]; then
++                write "$device/mode" "peripheral"
++            fi
++        done
++        sleep 1
++    fi
++
+     if [ -d $ANDROID_USB ]; then
+-        usb_setup_android_usb $1
++        usb_setup_android_usb "$1"
+     elif [ -d $GADGET_DIR ]; then
+-        usb_setup_configfs $1
++        usb_setup_configfs "$1"
+     fi
+ }
+ 
+@@ -114,7 +151,10 @@ dropbear_start() {
+ 	mkdir -p /etc/dropbear
+ 
+ 	# Allow passwordless authentication
+-	sed -i 's|:x:|::|' /etc/passwd
++	passwd -d root
++
++	# Silence a few lines of lastlog spam on login
++	mkdir -p /var/log && touch /var/log/lastlog
+ 
+ 	# Finally start dropbear
+ 	dropbear -R -B -E
+@@ -164,6 +204,11 @@ if grep -q halium.recovery /proc/cmdline; then
+ 		skip_initramfs|androidboot.force_normal_boot=1)
+ 			HALIUM_RECOVERY="no"
+ 			;;
++		bootconfig) # Android 12+ (GKI) recovery-as-boot
++			if grep -q 'androidboot.force_normal_boot = "1"' /proc/bootconfig; then
++				HALIUM_RECOVERY="no"
++			fi
++			;;
+ 		esac
+ 	done
+ fi
